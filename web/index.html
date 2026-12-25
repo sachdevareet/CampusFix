@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusFix — Portal Access</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span>CampusFix</div>
+    <nav class="nav">
+      <a class="active" href="index.html">Portal Access</a>
+    </nav>
+  </header>
+  <main class="wrap" style="max-width:460px;">
+    <section class="card">
+      <span class="pill-tag">Role-Based Access</span>
+      <h1 id="formTitle" style="margin:10px 0 6px;">Create Student Account</h1>
+      <p class="muted" id="roleHint">New student? Enter your name, email, and create your own password.</p>
+
+      <div class="row" style="margin:14px 0;">
+        <button type="button" id="tabStudent" class="btn primary" style="flex:1;" onclick="setRole('STUDENT')">Student</button>
+        <button type="button" id="tabAdmin" class="btn secondary" style="flex:1;" onclick="setRole('ADMIN')">Admin</button>
+      </div>
+
+      <form id="loginForm" class="stack">
+        <label id="nameWrap">Full Name
+          <input id="fullName" type="text" placeholder="Enter your full name" required />
+        </label>
+        <label>Email Address
+          <input id="email" type="email" placeholder="Enter your email" required />
+        </label>
+        <label id="passLabel">Create Password
+          <div class="row" style="gap:8px;">
+            <input id="password" type="password" placeholder="Create a new password" style="flex:1;" required />
+            <button type="button" class="btn secondary" onclick="togglePass()" id="eyeBtn">Show</button>
+          </div>
+        </label>
+        <button id="submitBtn" class="btn primary" type="submit">Create Account & Continue</button>
+      </form>
+
+      <div id="switchRow" style="margin-top:16px; text-align:center;">
+        <button type="button" id="switchBtn" class="btn secondary" style="width:100%;" onclick="toggleAuthMode()">
+          Already a user? Sign In
+        </button>
+      </div>
+    </section>
+  </main>
+  <script src="common.js"></script>
+  <script>
+    let role = "STUDENT";
+    let isNewUser = true;
+
+    function togglePass() {
+      const p = document.getElementById("password");
+      const show = p.type === "password";
+      p.type = show ? "text" : "password";
+      document.getElementById("eyeBtn").textContent = show ? "Hide" : "Show";
+    }
+
+    function renderForm() {
+      const isStu = role === "STUDENT";
+      document.getElementById("tabStudent").className = isStu ? "btn primary" : "btn secondary";
+      document.getElementById("tabAdmin").className = isStu ? "btn secondary" : "btn primary";
+      document.getElementById("switchRow").style.display = isStu ? "block" : "none";
+
+      if (!isStu) {
+        document.getElementById("formTitle").textContent = "Admin Sign In";
+        document.getElementById("roleHint").textContent = "Authorized administrators only. Enter your admin email and password.";
+        document.getElementById("nameWrap").style.display = "none";
+        document.getElementById("fullName").required = false;
+        document.getElementById("password").placeholder = "Enter admin password";
+        document.getElementById("submitBtn").textContent = "Sign In as Admin";
+      } else if (isNewUser) {
+        document.getElementById("formTitle").textContent = "Create Student Account";
+        document.getElementById("roleHint").textContent = "New student? Enter your name, email, and create your own password.";
+        document.getElementById("nameWrap").style.display = "flex";
+        document.getElementById("fullName").required = true;
+        document.getElementById("password").placeholder = "Create a new password";
+        document.getElementById("submitBtn").textContent = "Create Account & Continue";
+        document.getElementById("switchBtn").textContent = "Already a user? Sign In";
+      } else {
+        document.getElementById("formTitle").textContent = "Student Sign In";
+        document.getElementById("roleHint").textContent = "Welcome back! Enter your registered email and old password.";
+        document.getElementById("nameWrap").style.display = "none";
+        document.getElementById("fullName").required = false;
+        document.getElementById("password").placeholder = "Enter your old password";
+        document.getElementById("submitBtn").textContent = "Sign In";
+        document.getElementById("switchBtn").textContent = "New user? Create an Account";
+      }
+      document.getElementById("email").value = "";
+      document.getElementById("password").value = "";
+    }
+
+    function setRole(nextRole) {
+      role = nextRole;
+      if (role === "STUDENT") isNewUser = true;
+      renderForm();
+    }
+
+    function toggleAuthMode() {
+      isNewUser = !isNewUser;
+      renderForm();
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const mode = role === "ADMIN" ? "ADMIN" : (isNewUser ? "REGISTER" : "LOGIN");
+      const payload = {
+        mode,
+        role,
+        fullName: document.getElementById("fullName").value.trim(),
+        email: document.getElementById("email").value.trim(),
+        password: document.getElementById("password").value.trim()
+      };
+      const res = await fetch(`${API}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "Authentication failed.");
+      setSession(data);
+      location.href = data.role === "ADMIN" ? "admin-portal.html" : "student-portal.html";
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusFix — Student Portal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span>CampusFix Student</div>
+    <nav class="nav">
+      <a href="index.html">Home</a>
+      <a class="active" href="student-portal.html">Student Portal</a>
+      <a href="index.html" onclick="sessionStorage.clear()">Logout</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <section class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <span class="pill-tag">Student Workspace</span>
+          <h1 id="who" style="margin:8px 0 4px;">Student Portal</h1>
+          <div id="whoMail" class="muted"></div>
+        </div>
+        <button class="btn secondary" onclick="loadComplaints()">Sync Status</button>
+      </div>
+      <form id="ticketForm" class="grid" style="margin-top:16px;">
+        <label>Title
+          <input id="title" placeholder="e.g. Washroom pipe leakage" required />
+        </label>
+        <label>Department / Category
+          <select id="department">
+            <option value="Plumbing">Plumbing</option>
+            <option value="Hostel Maintenance">Hostel Maintenance</option>
+            <option value="Housekeeping">Housekeeping</option>
+            <option value="Electrical">Electrical</option>
+            <option value="IT & WiFi">IT & WiFi</option>
+          </select>
+        </label>
+        <label>Priority
+          <select id="priority">
+            <option value="LOW">LOW</option>
+            <option value="MEDIUM" selected>MEDIUM</option>
+            <option value="HIGH">HIGH</option>
+          </select>
+        </label>
+        <label style="grid-column:1 / -1;">Description
+          <input id="description" placeholder="Block, room number, and exact requirement" required />
+        </label>
+        <div>
+          <button class="btn primary" type="submit">Submit Complaint</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">My Tickets</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Title & Remark</th><th>Description</th><th>Department</th><th>Priority</th><th>Status</th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script src="common.js"></script>
+  <script>
+    const user = getSession();
+    if (!user.userId || user.role !== "STUDENT") location.href = "index.html";
+    document.getElementById("who").textContent = `Welcome, ${user.fullName || "Student"}`;
+    document.getElementById("whoMail").textContent = user.email || "";
+
+    const authHeaders = { "Content-Type": "application/json", "X-User-Id": String(user.userId) };
+
+    async function loadComplaints() {
+      const res = await fetch(`${API}/complaints`, { headers: { "X-User-Id": String(user.userId) } });
+      const mine = await res.json();
+      document.getElementById("rows").innerHTML = mine.map(c => `
+        <tr>
+          <td>#${c.complaintId}</td>
+          <td>
+            <b>${esc(c.title)}</b>
+            ${c.resolutionNote ? `<div class="muted">Remark: ${esc(c.resolutionNote)}</div>` : ""}
+          </td>
+          <td>${esc(c.description)}</td>
+          <td><span class="pill-tag">${esc(c.department || "Unassigned")}</span></td>
+          <td>${esc(c.priority)}</td>
+          <td><span class="chip ${esc(c.status)}">${esc(c.status)}</span></td>
+        </tr>
+      `).join("") || `<tr><td colspan="6" class="muted">No tickets yet for this mail.</td></tr>`;
+    }
+
+    document.getElementById("ticketForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        userId: user.userId,
+        title: document.getElementById("title").value.trim(),
+        department: document.getElementById("department").value,
+        description: document.getElementById("description").value.trim(),
+        priority: document.getElementById("priority").value
+      };
+      const res = await fetch(`${API}/complaints`, {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) return showToast("Could not submit ticket");
+      e.target.reset();
+      showToast("Ticket submitted and routed to the selected department.");
+      loadComplaints();
+    });
+
+    loadComplaints();
+  </script>
+</body>
+</html>

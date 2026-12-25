@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusFix — Student Login</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span>CampusFix</div>
+    <nav class="nav">
+      <a href="index.html">Home</a>
+      <a class="active" href="student-login.html">Student Login</a>
+      <a href="admin-login.html">Admin Login</a>
+    </nav>
+  </header>
+  <main class="wrap" style="max-width:480px;">
+    <section class="card">
+      <span class="pill-tag">Student Access</span>
+      <h1 style="margin:10px 0 6px;">Student Login / Join</h1>
+      <p class="muted">Koi bhi naya mail daaloge toh automatic student account ban jaayega.</p>
+      <form id="loginForm" class="stack">
+        <label>Your Name (optional for new mail)
+          <input id="fullName" type="text" placeholder="e.g. Ananya Sharma" />
+        </label>
+        <label>Email
+          <input id="email" type="email" placeholder="student@college.edu" required />
+        </label>
+        <button class="btn primary" type="submit">Continue to Student Portal</button>
+      </form>
+    </section>
+  </main>
+  <script src="common.js"></script>
+  <script>
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fullName = document.getElementById("fullName").value.trim();
+      const email = document.getElementById("email").value.trim();
+      const res = await fetch(`${API}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fullName, email, role: "STUDENT" })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "Login failed");
+      setSession(data);
+      location.href = "student-portal.html";
+    });
+  </script>
+</body>
+</html>

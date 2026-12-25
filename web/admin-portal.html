@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusFix — Admin Portal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span>CampusFix Admin</div>
+    <nav class="nav">
+      <a href="index.html">Home</a>
+      <a class="active" href="admin-portal.html">Admin Portal</a>
+      <a href="index.html" onclick="sessionStorage.clear()">Logout</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <section class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <span class="chip ADMIN">ADMIN</span>
+          <h1 id="who" style="margin:8px 0 4px;">Admin Desk</h1>
+          <div id="scopeNote" class="muted"></div>
+        </div>
+        <button class="btn secondary" onclick="loadAll()">Refresh Queue</button>
+      </div>
+      <div class="grid" style="margin-top:16px;">
+        <div class="card" style="margin:0;"><div class="muted">Total</div><h2 id="kTotal">0</h2></div>
+        <div class="card" style="margin:0;"><div class="muted">Pending</div><h2 id="kPending">0</h2></div>
+        <div class="card" style="margin:0;"><div class="muted">In Progress</div><h2 id="kProg">0</h2></div>
+        <div class="card" style="margin:0;"><div class="muted">Resolved</div><h2 id="kRes">0</h2></div>
+      </div>
+    </section>
+
+    <section class="card" id="staffSection">
+      <h2 style="margin-top:0;">Add Admin / Field Staff Account (Own Password)</h2>
+      <form id="staffForm" class="grid">
+        <label>Staff / Admin Name
+          <input id="sName" placeholder="e.g. Ramesh Plumber" required />
+        </label>
+        <label>Email Address
+          <input id="sEmail" type="email" placeholder="staff@campusfix.local" required />
+        </label>
+        <label>Password
+          <input id="sPass" type="password" placeholder="Set unique password" required />
+        </label>
+        <label>Field / Scope
+          <select id="sDept">
+            <option value="ALL">ALL (Co-Admin)</option>
+            <option value="Plumbing">Plumbing</option>
+            <option value="Hostel Maintenance">Hostel Maintenance</option>
+            <option value="Housekeeping">Housekeeping</option>
+            <option value="Electrical">Electrical</option>
+            <option value="IT & WiFi">IT & WiFi</option>
+          </select>
+        </label>
+        <div>
+          <button class="btn primary" type="submit">Create Staff Account</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">Complaints Queue (Isolated by Department)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Student Mail</th><th>Title & Details</th><th>Priority</th><th>Status</th><th>Department, Note & Save</th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script src="common.js"></script>
+  <script>
+    const user = getSession();
+    if (!user.userId || user.role !== "ADMIN") location.href = "index.html";
+    const scope = (user.department || "ALL").toUpperCase();
+    const isMainAdmin = scope === "ALL";
+    const headers = { "Content-Type": "application/json", "X-User-Id": String(user.userId) };
+
+    document.getElementById("who").textContent = `${user.fullName || "Admin"} (${user.department || "ALL"})`;
+    document.getElementById("scopeNote").textContent = isMainAdmin
+      ? "Full access: viewing all departments and routing tickets."
+      : `Isolated desk: only ${user.department} complaints are visible here.`;
+    if (!isMainAdmin) document.getElementById("staffSection").style.display = "none";
+
+    const DEPTS = ["Unassigned", "Plumbing", "Hostel Maintenance", "Housekeeping", "Electrical", "IT & WiFi"];
+
+    async function loadAll() {
+      const res = await fetch(`${API}/complaints`, { headers: { "X-User-Id": String(user.userId) } });
+      const list = await res.json();
+
+      document.getElementById("kTotal").textContent = list.length;
+      document.getElementById("kPending").textContent = list.filter(x => x.status === "PENDING").length;
+      document.getElementById("kProg").textContent = list.filter(x => x.status === "IN_PROGRESS").length;
+      document.getElementById("kRes").textContent = list.filter(x => x.status === "RESOLVED").length;
+
+      document.getElementById("rows").innerHTML = list.map(c => `
+        <tr>
+          <td>#${c.complaintId}</td>
+          <td><b>${esc(c.studentName || "Student")}</b><div class="muted">${esc(c.studentEmail || "")}</div></td>
+          <td><b>${esc(c.title)}</b><div class="muted">${esc(c.description)}</div></td>
+          <td>${esc(c.priority)}</td>
+          <td><span class="chip ${esc(c.status)}">${esc(c.status)}</span></td>
+          <td>
+            <div class="stack" style="gap:6px;">
+              <div class="row">
+                <select id="dept-${c.complaintId}" ${isMainAdmin ? "" : "disabled"}>
+                  ${DEPTS.map(d => `<option value="${d}" ${c.department === d ? "selected" : ""}>${d}</option>`).join("")}
+                </select>
+                <select id="st-${c.complaintId}">
+                  <option value="PENDING" ${c.status === "PENDING" ? "selected" : ""}>PENDING</option>
+                  <option value="IN_PROGRESS" ${c.status === "IN_PROGRESS" ? "selected" : ""}>IN_PROGRESS</option>
+                  <option value="RESOLVED" ${c.status === "RESOLVED" ? "selected" : ""}>RESOLVED</option>
+                </select>
+                <button class="btn mint" onclick="saveAssignment(${c.complaintId})">Save</button>
+              </div>
+              <input id="note-${c.complaintId}" value="${esc(c.resolutionNote || "")}" placeholder="Staff remark / resolution note" />
+            </div>
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="6" class="muted">No complaints in your department queue.</td></tr>`;
+    }
+
+    async function saveAssignment(id) {
+      const department = document.getElementById(`dept-${id}`).value;
+      const status = document.getElementById(`st-${id}`).value;
+      const note = document.getElementById(`note-${id}`).value.trim();
+      const res = await fetch(`${API}/complaints/${id}/status`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ department, status, note })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "Update failed");
+      showToast(`Ticket #${id} updated (${status})`);
+      loadAll();
+    }
+
+    document.getElementById("staffForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        fullName: document.getElementById("sName").value.trim(),
+        email: document.getElementById("sEmail").value.trim(),
+        password: document.getElementById("sPass").value.trim(),
+        department: document.getElementById("sDept").value
+      };
+      const res = await fetch(`${API}/admin/staff`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "Could not create account.");
+      e.target.reset();
+      showToast("Staff account created with hashed password.");
+    });
+
+    loadAll();
+  </script>
+</body>
+</html>
